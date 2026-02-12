@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>Teacher Payment Tracker</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f4f6f8;
+            padding: 20px;
+        }
+
+        h2 {
+            margin-bottom: 10px;
+        }
+
+        input {
+            padding: 8px;
+            margin: 5px;
+        }
+
+        button {
+            padding: 8px 12px;
+            margin: 5px;
+            cursor: pointer;
+        }
+
+        .card {
+            background: white;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h2>Teacher Payment Tracker</h2>
+
+    <div id="auth">
+        <h3>Login / Signup</h3>
+        <input type="email" id="email" placeholder="Email">
+        <input type="password" id="password" placeholder="Password">
+        <button onclick="signUp()">Sign Up</button>
+        <button onclick="signIn()">Login</button>
+    </div>
+
+    <div id="app" class="hidden">
+        <button onclick="logout()">Logout</button>
+
+        <h3>Add Teacher</h3>
+        <input type="text" id="teacherName" placeholder="Teacher Name">
+        <button onclick="addTeacher()">Add</button>
+
+        <h3>Teachers</h3>
+        <div id="teachers"></div>
+
+        <button onclick="resetMonth()">Reset Month</button>
+    </div>
+
+    <script>
+        const supabase = window.supabase.createClient(
+            "https://hbkkyoriremmydyjwltn.supabase.co",
+            "sb_publishable_dTyLhgm9IlNeavdy_IsF1Q_rH5e84uV"
+        );
+
+        const RATE_ONE = 70;
+        const RATE_TWO = 110;
+        const RATE_INC = 30;
+
+        let currentUser = null;
+
+        async function checkUser() {
+            const { data } = await supabase.auth.getUser();
+            if (data.user) {
+                currentUser = data.user;
+                document.getElementById("auth").classList.add("hidden");
+                document.getElementById("app").classList.remove("hidden");
+                loadTeachers();
+            }
+        }
+
+        async function signUp() {
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+            await supabase.auth.signUp({ email, password });
+            alert("Signup successful! Please login.");
+        }
+
+        async function signIn() {
+            const email = document.getElementById("email").value;
+            const password = document.getElementById("password").value;
+            const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) return alert(error.message);
+            currentUser = data.user;
+            document.getElementById("auth").classList.add("hidden");
+            document.getElementById("app").classList.remove("hidden");
+            loadTeachers();
+        }
+
+        async function logout() {
+            await supabase.auth.signOut();
+            location.reload();
+        }
+
+        async function addTeacher() {
+            const name = document.getElementById("teacherName").value;
+            if (!name) return alert("Enter teacher name");
+
+            await supabase.from("teachers").insert({
+                name: name,
+                user_id: currentUser.id
+            });
+
+            document.getElementById("teacherName").value = "";
+            loadTeachers();
+        }
+
+        async function loadTeachers() {
+            const { data } = await supabase
+                .from("teachers")
+                .select("*")
+                .eq("user_id", currentUser.id);
+
+            const container = document.getElementById("teachers");
+            container.innerHTML = "";
+
+            data.forEach(t => {
+                const total =
+                    (t.one_to_one * RATE_ONE) +
+                    (t.one_to_two * RATE_TWO) +
+                    (t.incomplete * RATE_INC);
+
+                container.innerHTML += `
+      <div class="card">
+        <h4>${t.name}</h4>
+        1-1: ${t.one_to_one}
+        <button onclick="updateCount('${t.id}', 'one_to_one', ${t.one_to_one + 1})">+</button><br>
+
+        1-2: ${t.one_to_two}
+        <button onclick="updateCount('${t.id}', 'one_to_two', ${t.one_to_two + 1})">+</button><br>
+
+        Incomplete: ${t.incomplete}
+        <button onclick="updateCount('${t.id}', 'incomplete', ${t.incomplete + 1})">+</button><br>
+
+        <strong>Total: ₹${total}</strong><br><br>
+
+        <button onclick="deleteTeacher('${t.id}')">Delete</button>
+      </div>
+    `;
+            });
+        }
+
+        async function updateCount(id, field, value) {
+            await supabase.from("teachers").update({ [field]: value }).eq("id", id);
+            loadTeachers();
+        }
+
+        async function deleteTeacher(id) {
+            await supabase.from("teachers").delete().eq("id", id);
+            loadTeachers();
+        }
+
+        async function resetMonth() {
+            const confirmReset = confirm("Reset all interview counts?");
+            if (!confirmReset) return;
+
+            await supabase
+                .from("teachers")
+                .update({
+                    one_to_one: 0,
+                    one_to_two: 0,
+                    incomplete: 0
+                })
+                .eq("user_id", currentUser.id);
+
+            loadTeachers();
+        }
+
+        checkUser();
+    </script>
+
+</body>
+
+</html>
